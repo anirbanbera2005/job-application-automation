@@ -6,7 +6,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
-.env.example
+
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
