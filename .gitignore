@@ -1,0 +1,38 @@
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.env.example
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Application states & DB
+session.json
+recruiters.csv
+email_sent_history.csv
+
+# Temporary generation folders
+scratch/
+!scratch/.keep
+logs/*
+!logs/.keep
+reports/
+!reports/.keep
+analytics/*.html
+analytics/*.csv
+!analytics/.keep
+chrome_profile_dice/
+chrome_profile/
+assets/
+
+# IDEs
+.idea/
+.vscode/
+*.swpchrome_profile/ 
