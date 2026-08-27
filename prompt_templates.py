@@ -24,6 +24,7 @@ class AIPrompts:
     3. Provide a brief 1-sentence 'reasoning' for your decision.
     4. Write a 'tailored_summary' (1 to 2 sentences max) highlighting ONLY their genuinely matching skills. It must be professional and direct.
     5. Extract a comma-separated string of 'optimized_skills_string' representing the top 3-5 technical skills they possess that match the JD.
+    6. Every skill in 'optimized_skills_string' must appear in BOTH the Original Resume Text and the Job Description. Use the original wording and do not add synonyms or inferred skills.
     
     Return EXACTLY this JSON structure (no markdown, no backticks, just raw JSON):
     {{

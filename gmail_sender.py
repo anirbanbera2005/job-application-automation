@@ -5,12 +5,14 @@ import re
 import random
 import pandas as pd
 from email.message import EmailMessage
+from email.utils import make_msgid
 from typing import Dict, Any
 from config import Config
 from constants import SMTP_HOST, SMTP_PORT_STARTTLS, SMTP_PORT_SSL, EMAIL_SEND_DELAY, HISTORY_CSV
 from logger import sys_logger
 from email_templates import EmailTemplates
 from csv_repository import CSVRepository
+from document_converter import ResumePDFConverter
 
 class GmailSender:
     """
@@ -37,7 +39,7 @@ class GmailSender:
             server.login(self.email, self.password)
             return server
 
-    def is_duplicate(self, recruiter_email: str) -> bool:
+    def is_duplicate(self, recruiter_email: str, candidate_name: str = None) -> bool:
         if not os.path.exists(HISTORY_CSV):
             return False
             
@@ -45,12 +47,28 @@ class GmailSender:
             df = pd.read_csv(HISTORY_CSV)
             if df.empty or 'recruiter_email' not in df.columns:
                 return False
-            return recruiter_email.lower() in df['recruiter_email'].astype(str).str.lower().values
+
+            email_mask = (
+                df['recruiter_email'].astype(str).str.strip().str.lower()
+                == str(recruiter_email).strip().lower()
+            )
+
+            if candidate_name and 'candidate' in df.columns:
+                candidate_mask = (
+                    df['candidate'].astype(str).str.strip().str.lower()
+                    == str(candidate_name).strip().lower()
+                )
+                return bool((email_mask & candidate_mask).any())
+
+            return bool(email_mask.any())
         except Exception as e:
             sys_logger.debug(f"History check reset/healed due to: {e}")
             return False
 
     def build_message(self, recruiter: Dict[str, str], candidate: Dict[str, Any], hook_skills: str, attachment_path: str) -> EmailMessage:
+        if not str(attachment_path).lower().endswith(".pdf"):
+            raise ValueError("Outreach attachments must be converted to PDF before message creation.")
+
         msg = EmailMessage()
         
         raw_name = str(recruiter.get("recruiter_name", "Hiring Team")).strip()
@@ -66,6 +84,8 @@ class GmailSender:
         
         msg['From'] = self.email
         msg['To'] = recruiter.get("recruiter_email")
+        sender_domain = str(self.email or "localhost").split("@")[-1]
+        msg['Message-ID'] = make_msgid(domain=sender_domain)
 
         candidate_email = candidate.get("email")
         cc_list = ["quinn@jpitstaffing.com"]
@@ -130,15 +150,12 @@ class GmailSender:
         unique_id = random.randint(100000, 999999)
         safe_filename = f"{base_name}_{unique_id}{ext}"
         
-        if attachment_path.endswith('.docx'):
-            msg.add_attachment(
-                file_data, 
-                maintype='application', 
-                subtype='vnd.openxmlformats-officedocument.wordprocessingml.document', 
-                filename=safe_filename
-            )
-        else:
-            msg.add_attachment(file_data, maintype='application', subtype='pdf', filename=safe_filename)
+        msg.add_attachment(
+            file_data,
+            maintype='application',
+            subtype='pdf',
+            filename=safe_filename,
+        )
             
         return msg
 
@@ -150,11 +167,21 @@ class GmailSender:
             sys_logger.error(f"ABORTING EMAIL: Refusing to send a blank email to {target_email}.")
             return False
         
-        if self.is_duplicate(target_email):
-            sys_logger.warning(f"Skipping {target_email}: Already contacted.")
+        candidate_name = candidate.get("name")
+        if self.is_duplicate(target_email, candidate_name):
+            sys_logger.warning(f"Skipping {target_email}: {candidate_name} was already submitted.")
             return False
 
-        msg = self.build_message(recruiter, candidate, hook_skills, attachment_path)
+        try:
+            pdf_attachment_path = ResumePDFConverter.convert(
+                attachment_path,
+                output_dir=os.path.dirname(os.path.abspath(attachment_path)),
+            )
+        except Exception as exc:
+            sys_logger.error(f"[RESUME PDF] {exc}")
+            return False
+
+        msg = self.build_message(recruiter, candidate, hook_skills, pdf_attachment_path)
         server = None
         
         try:
@@ -162,7 +189,7 @@ class GmailSender:
             server.send_message(msg)
             
             sys_logger.info(f"Successfully sent email to {target_email}.")
-            message_id = msg.get('Message-ID', 'unknown')
+            message_id = msg.get('Message-ID', '')
             
             history_record = {
                 "recruiter_name": recruiter.get("recruiter_name"),
@@ -170,13 +197,20 @@ class GmailSender:
                 "role": recruiter.get("role"),
                 "post_url": recruiter.get("post_url"),
                 "candidate": candidate.get("name"),
+                "candidate_key": recruiter.get("candidate_key", candidate.get("candidate_key", "")),
+                "platform": recruiter.get("platform", "LinkedIn"),
                 "email_sent_status": "sent",
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "subject": msg['Subject'],
                 "message_id": message_id,
+                "attachment_path": pdf_attachment_path,
                 "followup_count": 0,
                 "last_followup_at": "",
-                "replied": 0
+                "replied": 0,
+                "replied_at": "",
+                "reply_from": "",
+                "reply_subject": "",
+                "reply_message_id": "",
             }
             CSVRepository.save_history(history_record)
             
@@ -191,4 +225,7 @@ class GmailSender:
             return False
         finally:
             if server:
-                server.quit()
+                try:
+                    server.quit()
+                except Exception as e:
+                    sys_logger.debug(f"SMTP connection cleanup warning: {e}")

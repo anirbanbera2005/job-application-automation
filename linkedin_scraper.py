@@ -292,4 +292,4 @@ class LinkedInScraper:
                 context.close()
                 
         sys_logger.info(f"Execution complete. Total valid records: {len(self.scraped_records)}")
-        return self.scraped_records
+        return self.scraped_records 

@@ -4,6 +4,7 @@ import re
 SESSION_FILE = "session.json"
 RECRUITERS_CSV = "recruiters.csv"
 HISTORY_CSV = "email_sent_history.csv"
+DICE_HISTORY_CSV = "dice_application_history.csv"
 SCRATCH_DIR = "scratch"
 LOGS_DIR = "logs"
 CLIENTS_DIR = "clients"
@@ -23,7 +24,7 @@ IMAP_HOST = "imap.gmail.com"
 IMAP_PORT_SSL = 993       #
 
 EMAIL_SEND_DELAY = 3.0  # Seconds to sleep between dispatches to avoid throttling
-FOLLOW_UP_DAYS = 7      # Default days before follow-up
+FOLLOW_UP_HOURS = 24    # Follow up once when no reply is recorded after 24 hours
 
 # Regex Extraction Patterns
 # Strict regex to extract emails cleanly from whitespace-separated text nodes
